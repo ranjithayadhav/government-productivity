@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Government Productivity Dashboard</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Header -->
+        <header>
+            <div>
+                <h1>Government Productivity</h1>
+                <p>Productivity Intelligence Dashboard</p>
+            </div>
+
+            <div class="user-info">
+                👤 Department Officer
+            </div>
+        </header>
+
+
+        <!-- Dashboard Cards -->
+        <section class="cards">
+
+            <div class="card">
+                <div class="card-title">Total Tasks</div>
+                <div class="card-value" id="totalTasks">0</div>
+                <div class="card-icon">📋</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Completed</div>
+                <div class="card-value" id="completedTasks">0</div>
+                <div class="card-icon">✅</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Pending</div>
+                <div class="card-value" id="pendingTasks">0</div>
+                <div class="card-icon">⏳</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Productivity</div>
+                <div class="card-value" id="productivity">0%</div>
+                <div class="card-icon">📈</div>
+            </div>
+
+        </section>
+
+
+        <!-- Main Content -->
+        <section class="main-grid">
+
+            <!-- Progress -->
+            <div class="panel">
+
+                <h2>Task Progress</h2>
+
+                <div class="progress-info">
+                    <span>Overall Completion</span>
+                    <span id="progressText">0%</span>
+                </div>
+
+                <div class="progress-bar">
+                    <div id="progressFill"></div>
+                </div>
+
+                <p id="targetInfo">
+                    Completed 0 out of 0 tasks
+                </p>
+
+            </div>
+            <!-- NLP Remark Analysis -->
+    <div class="panel">
+
+        <h2>🧠 NLP Remark Analysis</h2>
+
+        <p class="panel-description">
+            Analyze employee remarks to identify delays and possible causes.
+        </p>
+
+        <textarea
+            id="remarkInput"
+            placeholder="Enter an employee remark..."
+        ></textarea>
+
+        <button onclick="analyzeRemark()">
+            Analyze Remark
+        </button>
+
+        <div id="nlpResult" class="nlp-result">
+            <p>Enter a remark and click Analyze Remark.</p>
+        </div>
+
+    </div>
+    <div class="panel ai-panel">
+
+    <h2>🤖 AI Productivity Insights</h2>
+
+    <div id="aiInsights">
+
+        <p>Loading AI insights...</p>
+
+    </div>
+
+</div>
+
+</section>
+
+           
+
+
+        <!-- Tasks Table -->
+        <section class="panel">
+
+            <h2>Assigned Tasks</h2>
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Task</th>
+                        <th>Employee</th>
+                        <th>Target</th>
+                        <th>Completed</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody id="taskTable">
+                    <tr>
+                        <td colspan="5">Loading tasks...</td>
+                    </tr>
+                </tbody>
+
+            </table>
+
+        </section>
+
+    </div>
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>
