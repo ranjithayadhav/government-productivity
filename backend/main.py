@@ -1,14 +1,26 @@
 
-
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-# import mysql.connector
 
 from database import get_connection
 from ai.nlp import analyze_remark
+from auth import router as auth_router, get_current_user
+from permissions import get_task_scope
+from organization import router as organization_router
+from goals import router as goals_router
+from activity import router as activity_router
+from task_management import router as task_management_router
 
-app = FastAPI(title="Government Productivity Intelligence System")
+app = FastAPI(
+    title="Government Productivity Intelligence System"
+)
+
+app.include_router(auth_router)
+app.include_router(organization_router)
+app.include_router(goals_router)
+app.include_router(activity_router)
+app.include_router(task_management_router)
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 app.mount(
@@ -18,7 +30,27 @@ app.mount(
 )
 
 
+# Database query helper
 
+def fetch_data(query, params=(), single=False):
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        cursor.execute(query, params)
+
+        if single:
+            return cursor.fetchone()
+
+        return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# 1. Server health check
 
 @app.get("/")
 def home():
@@ -27,12 +59,126 @@ def home():
     }
 
 
-@app.get("/tasks")
-def get_tasks():
-    connection = get_connection()
-    cursor = connection.cursor(dictionary=True)
+# 2. Role-based task viewing
 
-    cursor.execute("""
+@app.get("/tasks")
+def get_tasks(user=Depends(get_current_user)):
+
+    condition, params = get_task_scope(user)
+
+    query = f"""
+        SELECT
+            tasks.id,
+            tasks.title,
+            tasks.description,
+            tasks.target_value,
+            tasks.completed_value,
+            tasks.status,
+            tasks.priority,
+            tasks.start_date,
+            tasks.deadline,
+            tasks.goal_id,
+            users.name AS assigned_to,
+            users.id AS assigned_to_id
+        FROM tasks
+        JOIN users ON tasks.assigned_to = users.id
+        WHERE {condition}
+        ORDER BY tasks.id
+    """
+
+    return fetch_data(query, params)
+
+
+# 3. Role-based dashboard
+
+@app.get("/dashboard")
+def dashboard(user=Depends(get_current_user)):
+
+    condition, params = get_task_scope(user)
+
+    query = f"""
+        SELECT
+            COUNT(*) AS total_tasks,
+
+            COALESCE(SUM(
+                CASE WHEN tasks.status = 'Completed'
+                THEN 1 ELSE 0 END
+            ), 0) AS completed_tasks,
+
+            COALESCE(SUM(
+                CASE WHEN tasks.status = 'Completed'
+                THEN 0 ELSE 1 END
+            ), 0) AS pending_tasks,
+
+            COALESCE(SUM(tasks.target_value), 0)
+                AS total_target,
+
+            COALESCE(SUM(tasks.completed_value), 0)
+                AS total_completed
+
+        FROM tasks
+        JOIN users ON tasks.assigned_to = users.id
+        WHERE {condition}
+    """
+
+    result = fetch_data(query, params, single=True)
+
+    total_target = int(result["total_target"])
+    total_completed = int(result["total_completed"])
+
+    if total_target > 0:
+        percentage = round(
+            total_completed / total_target * 100, 2
+        )
+    else:
+        percentage = 0
+
+    result["completion_percentage"] = percentage
+
+    return result
+
+
+# 4. Authenticated NLP remark analysis
+
+@app.post("/analyze-remark")
+def analyze(data: dict, user=Depends(get_current_user)):
+
+    remark = data.get("remark", "")
+
+    if not isinstance(remark, str):
+        raise HTTPException(
+            status_code=400,
+            detail="Remark must be text"
+        )
+
+    remark = remark.strip()
+
+    if not remark:
+        raise HTTPException(
+            status_code=400,
+            detail="Remark cannot be empty"
+        )
+
+    if len(remark) > 2000:
+        raise HTTPException(
+            status_code=400,
+            detail="Remark is too long"
+        )
+
+    return {
+        "remark": remark,
+        "analysis": analyze_remark(remark)
+    }
+
+
+# 5. Role-based AI insights
+
+@app.get("/ai-insights")
+def ai_insights(user=Depends(get_current_user)):
+
+    condition, params = get_task_scope(user)
+
+    query = f"""
         SELECT
             tasks.id,
             tasks.title,
@@ -42,132 +188,54 @@ def get_tasks():
             users.name AS assigned_to
         FROM tasks
         JOIN users ON tasks.assigned_to = users.id
-    """)
+        WHERE {condition}
+    """
 
-    tasks = cursor.fetchall()
-
-    cursor.close()
-    connection.close()
-
-    return tasks
-@app.get("/dashboard")
-def get_dashboard():
-    connection = get_connection()
-    cursor = connection.cursor(dictionary=True)
-
-    cursor.execute("""
-        SELECT
-            COUNT(*) AS total_tasks,
-            SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) AS completed_tasks,
-            SUM(CASE WHEN status != 'Completed' THEN 1 ELSE 0 END) AS pending_tasks,
-            SUM(target_value) AS total_target,
-            SUM(completed_value) AS total_completed
-        FROM tasks
-    """)
-
-    result = cursor.fetchone()
-
-    cursor.close()
-    connection.close()
-
-    total_target = result["total_target"] or 0
-    total_completed = result["total_completed"] or 0
-
-    if total_target > 0:
-        completion_percentage = round(
-            (total_completed / total_target) * 100, 2
-        )
-    else:
-        completion_percentage = 0
-
-    return {
-        "total_tasks": result["total_tasks"],
-        "completed_tasks": result["completed_tasks"],
-        "pending_tasks": result["pending_tasks"],
-        "total_target": total_target,
-        "total_completed": total_completed,
-        "completion_percentage": completion_percentage
-    }
-@app.post("/analyze-remark")
-def analyze_employee_remark(data: dict):
-
-    text = data.get("remark", "")
-
-    result = analyze_remark(text)
-
-    return {
-        "remark": text,
-        "analysis": result
-    }
-@app.get("/ai-insights")
-def get_ai_insights():
-
-    connection = get_connection()
-    cursor = connection.cursor(dictionary=True)
-
-    cursor.execute("""
-        SELECT
-            tasks.title,
-            tasks.target_value,
-            tasks.completed_value,
-            tasks.status,
-            users.name AS assigned_to
-        FROM tasks
-        JOIN users ON tasks.assigned_to = users.id
-    """)
-
-    tasks = cursor.fetchall()
-
-    cursor.close()
-    connection.close()
+    tasks = fetch_data(query, params)
 
     insights = []
 
     for task in tasks:
 
-        target = task["target_value"]
-        completed = task["completed_value"]
+        target = task["target_value"] or 0
+        completed = task["completed_value"] or 0
 
-        if target > 0:
-            completion = (completed / target) * 100
-        else:
-            completion = 0
+        percentage = (
+            completed / target * 100
+            if target > 0 else 0
+        )
 
-        if completion < 75:
+        if target <= 0:
 
-            insights.append({
-                "type": "warning",
-                "task": task["title"],
-                "message": (
-                    f"{task['title']} has reached only "
-                    f"{round(completion, 1)}% completion."
-                ),
-                "assigned_to": task["assigned_to"]
-            })
+            insight_type = "info"
+            message = "No valid target has been configured."
 
-        elif completion >= 100:
+        elif percentage >= 100:
 
-            insights.append({
-                "type": "success",
-                "task": task["title"],
-                "message": (
-                    f"{task['title']} has been completed successfully."
-                ),
-                "assigned_to": task["assigned_to"]
-            })
+            insight_type = "success"
+            message = "Task target achieved successfully."
+
+        elif percentage < 75:
+
+            insight_type = "warning"
+            message = (
+                f"Task completion is {percentage:.1f}%. "
+                "Progress requires monitoring."
+            )
 
         else:
 
-            insights.append({
-                "type": "info",
-                "task": task["title"],
-                "message": (
-                    f"{task['title']} is progressing at "
-                    f"{round(completion, 1)}% completion."
-                ),
-                "assigned_to": task["assigned_to"]
-            })
+            insight_type = "info"
+            message = (
+                f"Task completion is {percentage:.1f}%. "
+                "Task is progressing."
+            )
 
-    return {
-        "insights": insights
-    }
+        insights.append({
+            "type": insight_type,
+            "task": task["title"],
+            "message": message,
+            "assigned_to": task["assigned_to"]
+        })
+
+    return {"insights": insights}
