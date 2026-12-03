@@ -1,318 +1,192 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GovPulse | Government Productivity System</title>
+
+    <title>Government Productivity Dashboard</title>
+
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
+    <section id="loginPanel" class="login-panel panel">
+      <h1>GovPulse</h1><p>Government Productivity — Academic Prototype</p>
+      <form id="loginForm">
+        <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+      </form><p id="loginError" role="alert"></p>
+    </section>
 
-<div class="app-layout">
-
-    <!-- Sidebar -->
-    <aside class="sidebar">
-
-        <div class="brand">
-            <div class="brand-icon">GP</div>
-            <div>
-                <h2>GovPulse</h2>
-                <small>Productivity Intelligence</small>
-            </div>
-        </div>
-
-        <p class="nav-label">WORKSPACE</p>
-
-        <nav>
-            <a href="#overview" class="nav-link active">▦ Dashboard</a>
-            <a href="#performance" class="nav-link">◈ Performance</a>
-            <a href="#tasks" class="nav-link">☑ Task Management</a>
-            <a href="#nlp" class="nav-link">✎ Remark Analysis</a>
-            <a href="#insights" class="nav-link">✦ AI Insights</a>
-            <a href="#reports" class="nav-link">▤ Reports</a>
-        </nav>
-
-        <div class="sidebar-footer">
-            <p>Government of Karnataka</p>
-            <small>Academic Prototype</small>
-        </div>
-
-    </aside>
-
-    <!-- Main Content -->
-    <main class="main-content">
+    <div class="container" id="dashboard" hidden>
 
         <!-- Header -->
-        <header class="topbar">
+        <header>
             <div>
-                <h1>Government Productivity Dashboard</h1>
-                <p>Monitor, analyse and improve departmental performance.</p>
+                <h1>Government Productivity</h1>
+                <p>Productivity Intelligence Dashboard</p>
             </div>
 
-            <div class="connection-status" id="connectionStatus">
-                Connecting...
+            <div class="user-info">
+                <span id="userInfo"></span> <button id="logoutButton" type="button">Logout</button>
             </div>
         </header>
 
-        <!-- Overview -->
-        <section id="overview">
 
-            <div class="section-heading">
-                <div>
-                    <h2>Performance Overview</h2>
-                    <p>Real-time organisational productivity metrics</p>
-                </div>
+        <p id="dashboardError" role="alert"></p><button id="refreshButton" type="button">Refresh data</button>
+        <!-- Dashboard Cards -->
+        <section class="cards">
 
-                <button id="refreshButton" class="primary-btn">
-                    Refresh Data
-                </button>
+            <div class="card">
+                <div class="card-title">Total Tasks</div>
+                <div class="card-value" id="totalTasks">0</div>
+                <div class="card-icon">📋</div>
             </div>
 
-            <div class="stats-grid">
-
-                <article class="stat-card">
-                    <span class="stat-label">Total Tasks</span>
-                    <h2 id="totalTasks">--</h2>
-                    <p>All assigned tasks</p>
-                </article>
-
-                <article class="stat-card completed">
-                    <span class="stat-label">Completed Tasks</span>
-                    <h2 id="completedTasks">--</h2>
-                    <p>Successfully completed</p>
-                </article>
-
-                <article class="stat-card pending">
-                    <span class="stat-label">Pending Tasks</span>
-                    <h2 id="pendingTasks">--</h2>
-                    <p>Awaiting completion</p>
-                </article>
-
-                <article class="stat-card productivity">
-                    <span class="stat-label">Productivity</span>
-                    <h2 id="productivity">--</h2>
-                    <p>Work target achievement</p>
-                </article>
-
-            </div>
-        </section>
-
-        <!-- Performance -->
-        <section id="performance">
-
-            <div class="section-heading">
-                <div>
-                    <h2>Performance Analytics</h2>
-                    <p>Track work completion and task distribution</p>
-                </div>
+            <div class="card">
+                <div class="card-title">Completed</div>
+                <div class="card-value" id="completedTasks">0</div>
+                <div class="card-icon">✅</div>
             </div>
 
-            <div class="main-grid">
+            <div class="card">
+                <div class="card-title">Pending</div>
+                <div class="card-value" id="pendingTasks">0</div>
+                <div class="card-icon">⏳</div>
+            </div>
 
-                <article class="panel">
-
-                    <h3>Overall Work Progress</h3>
-
-                    <div class="progress-info">
-                        <span>Target Achievement</span>
-                        <strong id="progressText">--</strong>
-                    </div>
-
-                    <div class="progress-bar">
-                        <div id="progressFill"></div>
-                    </div>
-
-                    <p id="targetInfo">Loading target information...</p>
-
-                    <div class="target-grid">
-                        <div>
-                            <small>Total Target</small>
-                            <h3 id="totalTarget">--</h3>
-                        </div>
-
-                        <div>
-                            <small>Achieved Target</small>
-                            <h3 id="totalCompleted">--</h3>
-                        </div>
-                    </div>
-
-                </article>
-
-                <article class="panel">
-
-                    <h3>Task Distribution</h3>
-
-                    <div class="chart-container">
-                        <div class="donut-chart" id="taskChart">
-                            <div class="donut-center">
-                                <strong id="chartTotal">--</strong>
-                                <small>Total Tasks</small>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="chart-legend">
-                        <span>🟢 Completed</span>
-                        <span>🟠 Pending</span>
-                    </div>
-
-                </article>
-
+            <div class="card">
+                <div class="card-title">Productivity</div>
+                <div class="card-value" id="productivity">0%</div>
+                <div class="card-icon">📈</div>
             </div>
 
         </section>
 
-        <!-- Task Management -->
-        <section id="tasks">
 
-            <div class="section-heading">
-                <div>
-                    <h2>Task Management</h2>
-                    <p>Monitor assigned tasks and employee progress</p>
-                </div>
-            </div>
+        <!-- Main Content -->
+        <section class="main-grid">
 
-            <article class="panel">
+            <!-- Progress -->
+            <div class="panel">
 
-                <div class="filter-bar">
+                <h2>Task Progress</h2>
 
-                    <input
-                        type="search"
-                        id="taskSearch"
-                        placeholder="Search tasks or employees..."
-                        aria-label="Search tasks or employees"
-                    >
-
-                    <select id="statusFilter" aria-label="Filter by status">
-                        <option value="all">All Statuses</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Pending">Pending</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Delayed">Delayed</option>
-                    </select>
-
+                <div class="progress-info">
+                    <span>Overall Completion</span>
+                    <span id="progressText">0%</span>
                 </div>
 
-                <p id="filterResult"></p>
-
-                <div class="table-wrapper">
-
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Task Name</th>
-                                <th>Assigned Employee</th>
-                                <th>Target</th>
-                                <th>Completed</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-
-                        <tbody id="taskTable">
-                            <tr>
-                                <td colspan="5">Loading tasks...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-
+                <div class="progress-bar">
+                    <div id="progressFill"></div>
                 </div>
 
-            </article>
-
-        </section>
-
-        <!-- NLP Remark Analysis -->
-        <section id="nlp">
-
-            <div class="section-heading">
-                <div>
-                    <h2>Intelligent Remark Analysis</h2>
-                    <p>Identify operational issues using NLP</p>
-                </div>
-            </div>
-
-            <article class="panel">
-
-                <label for="remarkInput">Employee Remark</label>
-
-                <textarea
-                    id="remarkInput"
-                    rows="5"
-                    placeholder="Example: The task was delayed because required documents were not available."
-                ></textarea>
-
-                <button class="primary-btn" onclick="analyzeRemark()">
-                    Analyse Remark
-                </button>
-
-                <div id="nlpResult" aria-live="polite">
-                    Analysis results will appear here.
-                </div>
-
-            </article>
-
-        </section>
-
-        <!-- AI Insights -->
-        <section id="insights">
-
-            <div class="section-heading">
-                <div>
-                    <h2>AI Productivity Insights</h2>
-                    <p>Identify performance gaps and operational bottlenecks</p>
-                </div>
-            </div>
-
-            <article class="panel ai-panel">
-
-                <div id="aiInsights" aria-live="polite">
-                    Loading productivity insights...
-                </div>
-
-            </article>
-
-        </section>
-
-        <!-- Reports -->
-        <section id="reports">
-
-            <div class="section-heading">
-                <div>
-                    <h2>Productivity Reports</h2>
-                    <p>Export task performance information</p>
-                </div>
-            </div>
-
-            <article class="panel">
-
-                <h3>Task Performance Report</h3>
-
-                <p>
-                    Download the available task records for
-                    performance review and analysis.
+                <p id="targetInfo">
+                    Completed 0 out of 0 tasks
                 </p>
 
-                <button class="primary-btn" id="downloadReport">
-                    Download CSV Report
-                </button>
+            </div>
+            <!-- NLP Remark Analysis -->
+    <div class="panel">
 
-            </article>
+        <h2>🧠 NLP Remark Analysis</h2>
 
-        </section>
+        <p class="panel-description">
+            Analyze employee remarks to identify delays and possible causes.
+        </p>
 
-        <footer class="footer">
-            GovPulse | Government Productivity Intelligence System
-            <br>
-            Academic Prototype — Department of AIML
-        </footer>
+        <textarea
+            id="remarkInput"
+            placeholder="Enter an employee remark..."
+        ></textarea>
 
-    </main>
+        <button onclick="analyzeRemark()">
+            Analyze Remark
+        </button>
+
+        <div id="nlpResult" class="nlp-result">
+            <p>Enter a remark and click Analyze Remark.</p>
+        </div>
+
+    </div>
+    <div class="panel ai-panel">
+
+    <h2>🤖 AI Productivity Insights</h2>
+
+    <div id="aiInsights">
+
+        <p>Loading AI insights...</p>
+
+    </div>
 
 </div>
 
-<script src="script.js"></script>
+</section>
+
+           
+
+        <section class="main-grid">
+
+    <div class="panel">
+        <h2>ML Delay Predictions</h2>
+        <p class="panel-description">
+            Estimated task delay risks using the trained ML model.
+            Predictions require human review.
+        </p>
+        <div id="mlPredictions">Loading predictions...</div>
+    </div>
+
+    <div class="panel">
+        <h2>KPI Performance Analysis</h2>
+        <div id="kpiAnalysis">Loading KPIs...</div>
+    </div>
+
+</section>
+
+<section class="panel integration-panel">
+    <h2>Smart Recommendations</h2>
+    <p class="panel-description">
+        Identify operational bottlenecks and suggested actions.
+    </p>
+    <div id="smartRecommendations">
+        Loading recommendations...
+    </div>
+</section>
+<div id="managementControls"></div>
+        <!-- Tasks Table -->
+        <section class="panel">
+
+            <h2>Assigned Tasks</h2>
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Task</th>
+                        <th>Employee</th>
+                        <th>Target</th>
+                        <th>Completed</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody id="taskTable">
+                    <tr>
+                        <td colspan="5">Loading tasks...</td>
+                    </tr>
+                </tbody>
+
+            </table>
+
+        </section>
+
+    </div>
+
+    <script src="script.js"></script>
+    <script src="management.js"></script>
 
 </body>
+
 </html>
