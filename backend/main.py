@@ -11,6 +11,7 @@ from organization import router as organization_router
 from goals import router as goals_router
 from activity import router as activity_router
 from task_management import router as task_management_router
+from ai_integration import router as ai_router
 
 app = FastAPI(
     title="Government Productivity Intelligence System"
@@ -21,6 +22,7 @@ app.include_router(organization_router)
 app.include_router(goals_router)
 app.include_router(activity_router)
 app.include_router(task_management_router)
+app.include_router(ai_router)
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 app.mount(
@@ -78,6 +80,9 @@ def get_tasks(user=Depends(get_current_user)):
             tasks.start_date,
             tasks.deadline,
             tasks.goal_id,
+            tasks.complexity,
+            tasks.documents_available,
+            tasks.approval_pending,
             users.name AS assigned_to,
             users.id AS assigned_to_id
         FROM tasks

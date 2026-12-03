@@ -29,6 +29,13 @@ class TaskCreate(BaseModel):
     start_date: date
     deadline: date
 
+    complexity: int | None = Field(
+        default=None, ge=1, le=5
+    )
+
+    documents_available: Literal[0, 1] | None = None
+
+    approval_pending: Literal[0, 1] | None = None
 
 class ProgressUpdate(BaseModel):
     completed_value: int = Field(ge=0)
@@ -41,7 +48,6 @@ class RemarkCreate(BaseModel):
 # ==========================================
 # 1. TEAM LEAD ASSIGNS A TASK
 # ==========================================
-
 @router.post("/tasks", status_code=201)
 def create_task(
     data: TaskCreate,
@@ -65,7 +71,7 @@ def create_task(
 
     try:
 
-        # Verify employee belongs to the same team
+        # 1. Verify employee belongs to the same team
 
         cursor.execute(
             """
@@ -92,7 +98,7 @@ def create_task(
                 "Employee is not in your team"
             )
 
-        # Verify goal belongs to the same department
+        # 2. Verify goal belongs to the same department
 
         cursor.execute(
             """
@@ -128,7 +134,7 @@ def create_task(
                 "Task deadline exceeds goal deadline"
             )
 
-        # Insert new task
+        # 3. Insert new task with ML input fields
 
         cursor.execute(
             """
@@ -143,12 +149,16 @@ def create_task(
                 assigned_by,
                 priority,
                 start_date,
-                deadline
+                deadline,
+                complexity,
+                documents_available,
+                approval_pending
             )
             VALUES (
                 %s, %s, %s, 0,
                 'Pending', %s, %s,
-                %s, %s, %s, %s
+                %s, %s, %s, %s,
+                %s, %s, %s
             )
             """,
             (
@@ -160,13 +170,16 @@ def create_task(
                 user["id"],
                 data.priority,
                 data.start_date,
-                data.deadline
+                data.deadline,
+                data.complexity,
+                data.documents_available,
+                data.approval_pending
             )
         )
 
         task_id = cursor.lastrowid
 
-        # Record activity
+        # 4. Record activity
 
         log_activity(
             cursor,
@@ -174,6 +187,8 @@ def create_task(
             "Task Assigned",
             f"Task {task_id} assigned to {employee['name']}"
         )
+
+        # 5. Save changes
 
         conn.commit()
 
@@ -192,7 +207,6 @@ def create_task(
     finally:
         cursor.close()
         conn.close()
-
 
 # ==========================================
 # 2. EMPLOYEE UPDATES TASK PROGRESS
@@ -467,6 +481,107 @@ def submit_remark(
             "task_id": task_id,
             "remark": remark,
             "analysis": analysis
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
+# ==========================================
+# 4. TEAM LEAD UPDATES ML INPUTS
+# ==========================================
+
+class MLInputUpdate(BaseModel):
+
+    complexity: int = Field(ge=1, le=5)
+
+    documents_available: Literal[0, 1]
+
+    approval_pending: Literal[0, 1]
+
+
+@router.patch("/tasks/{task_id}/ml-inputs")
+def update_ml_inputs(
+    task_id: int,
+    data: MLInputUpdate,
+    user=Depends(require_roles(LEAD))
+):
+
+    if user["team_id"] is None or user["department_id"] is None:
+        raise HTTPException(400, "Team is not configured")
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+
+        # Verify task belongs to the Team Lead's team
+
+        cursor.execute(
+            """
+            SELECT tasks.id, tasks.title
+            FROM tasks
+            JOIN users ON tasks.assigned_to = users.id
+            WHERE tasks.id = %s
+            AND users.team_id = %s
+            AND users.department_id = %s
+            AND users.role = 'Employee'
+            FOR UPDATE
+            """,
+            (
+                task_id,
+                user["team_id"],
+                user["department_id"]
+            )
+        )
+
+        task = cursor.fetchone()
+
+        if not task:
+            raise HTTPException(
+                404,
+                "Task not found in your team"
+            )
+
+        # Update ML input values
+
+        cursor.execute(
+            """
+            UPDATE tasks
+            SET complexity = %s,
+                documents_available = %s,
+                approval_pending = %s
+            WHERE id = %s
+            """,
+            (
+                data.complexity,
+                data.documents_available,
+                data.approval_pending,
+                task_id
+            )
+        )
+
+        # Record activity
+
+        log_activity(
+            cursor,
+            user["id"],
+            "ML Inputs Updated",
+            f"ML input values updated for task {task_id}"
+        )
+
+        conn.commit()
+
+        return {
+            "message": "ML inputs updated successfully",
+            "task_id": task_id,
+            "title": task["title"],
+            "complexity": data.complexity,
+            "documents_available": data.documents_available,
+            "approval_pending": data.approval_pending
         }
 
     except Exception:

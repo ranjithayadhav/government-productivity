@@ -1,15 +1,21 @@
 const $ = id => document.getElementById(id);
 let token = null;
 let session = 0;
+let currentUser = null;
 function showLogin(message = '') {
     session++;
     token = null;
+    currentUser = null;
+    $('managementControls').replaceChildren();
     $('dashboard').hidden = true;
     $('loginPanel').hidden = false;
     $('password').value = '';
     $('loginError').textContent = message;
     $('taskTable').replaceChildren();
     $('aiInsights').replaceChildren();
+    $('mlPredictions').replaceChildren();
+    $('kpiAnalysis').replaceChildren();
+    $('smartRecommendations').replaceChildren();
     $('nlpResult').textContent = 'Enter a remark and click Analyze Remark.';
     $('remarkInput').value = '';
     for (const id of ['totalTasks','completedTasks','pendingTasks','productivity','progressText','targetInfo']) $(id).textContent = '—';
@@ -36,22 +42,45 @@ $('loginForm').addEventListener('submit', async event => {
         if (!data?.access_token) throw new Error('No access token received');
         token = data.access_token;
         const user = await api('/auth/me');
+        currentUser = user;
         $('userInfo').textContent = `${user.name} — ${user.role}`;
         $('password').value = '';
         $('loginPanel').hidden = true;
         $('dashboard').hidden = false;
         await refresh();
+        
     } catch(error) { showLogin(error.message); }
     finally { button.disabled = false; }
 });
 $('logoutButton').addEventListener('click', () => showLogin());
 $('refreshButton').addEventListener('click', refresh);
 async function refresh() {
+
     const current = session;
+
     $('dashboardError').textContent = '';
-    const results = await Promise.allSettled([loadDashboard(),loadTasks(),loadAIInsights()]);
+
+    const requests = [
+        loadDashboard(),
+        loadTasks(),
+        loadAIInsights(),
+        loadPredictions(),
+        loadKPI(),
+        loadRecommendations()
+    ];
+
+    if (currentUser) {
+        requests.push(loadManagement(currentUser));
+    }
+
+    const results = await Promise.allSettled(requests);
+
     if (current !== session) return;
-    $('dashboardError').textContent = results.filter(r => r.status === 'rejected').map(r => r.reason.message).join(' | ');
+
+    $('dashboardError').textContent = results
+        .filter(r => r.status === 'rejected')
+        .map(r => r.reason.message)
+        .join(' | ');
 }
 async function loadDashboard() {
     const d = await api('/dashboard');
@@ -104,3 +133,176 @@ async function loadAIInsights() {
         card.append(element('span',insight.type === 'warning' ? '⚠️' : insight.type === 'success' ? '✅' : '🔎','insight-icon'),details); container.append(card);
     }
 }
+// ==========================================
+// ML DELAY PREDICTIONS
+// ==========================================
+
+async function loadPredictions() {
+
+    const data = await api('/ai/predictions');
+
+    const container = $('mlPredictions');
+
+    container.replaceChildren();
+
+    if (!data.predictions?.length) {
+        container.textContent = 'No predictions available.';
+        return;
+    }
+
+    for (const prediction of data.predictions) {
+
+        const card = element('div', '', 'prediction-card');
+
+        const risk = prediction.risk_level;
+
+        const riskClass = {
+            High: 'risk-high',
+            Medium: 'risk-medium',
+            Low: 'risk-low'
+        }[risk] || 'risk-neutral';
+
+        const badge = element(
+            'span',
+            risk,
+            `risk-badge ${riskClass}`
+        );
+
+        card.append(
+            element('h3', prediction.title),
+            element('p', `Employee: ${prediction.assigned_to}`),
+            badge,
+            element('p', prediction.prediction)
+        );
+
+        if (prediction.delay_probability != null) {
+
+            card.append(
+                element(
+                    'strong',
+                    `Delay probability: ${prediction.delay_probability}%`
+                )
+            );
+
+            const bar = element('div', '', 'prediction-bar');
+
+            const fill = element('div', '', riskClass);
+
+            fill.style.width = `${
+                Math.max(
+                    0,
+                    Math.min(100, prediction.delay_probability)
+                )
+            }%`;
+
+            bar.append(fill);
+            card.append(bar);
+        }
+
+        container.append(card);
+    }
+}
+
+
+// ==========================================
+// KPI PERFORMANCE
+// ==========================================
+
+async function loadKPI() {
+
+    const data = await api('/ai/kpi');
+
+    const container = $('kpiAnalysis');
+
+    container.replaceChildren();
+
+    const metrics = [
+        ['Total tasks', data.total_tasks],
+        ['Completed tasks', data.completed_tasks],
+        ['Pending tasks', data.pending_tasks],
+        ['Total target', data.total_target],
+        ['Completed units', data.completed_units],
+        ['Overall progress', `${data.overall_progress}%`],
+        ['Task completion rate', `${data.completion_rate}%`]
+    ];
+
+    for (const [label, value] of metrics) {
+
+        const row = element('div', '', 'kpi-row');
+
+        row.append(
+            element('span', label),
+            element('strong', value)
+        );
+
+        container.append(row);
+    }
+}
+
+
+// ==========================================
+// SMART RECOMMENDATIONS
+// ==========================================
+
+async function loadRecommendations() {
+
+    const data = await api('/ai/recommendations');
+
+    const container = $('smartRecommendations');
+
+    container.replaceChildren();
+
+    const summary = element(
+        'div',
+        '',
+        'recommendation-summary'
+    );
+
+    summary.append(
+        element('strong', 'Bottleneck Summary'),
+        element('p', `Remarks analyzed: ${data.total_remarks}`),
+        element(
+            'p',
+            `Major bottleneck: ${data.major_bottleneck ?? 'None'}`
+        )
+    );
+
+    for (const [category, count] of Object.entries(
+        data.bottleneck_counts || {}
+    )) {
+        summary.append(
+            element('p', `${category}: ${count}`)
+        );
+    }
+
+    container.append(summary);
+
+    for (const insight of data.insights || []) {
+
+        const card = element(
+            'div',
+            '',
+            'recommendation-card'
+        );
+
+        card.append(
+            element('h3', insight.category),
+            element('p', `Remark: ${insight.remark}`),
+            element('p', `Status: ${insight.status}`),
+            element('p', `Reason: ${insight.reason}`),
+            element(
+                'p',
+                `Confidence: ${
+                    insight.confidence == null
+                    ? 'Not available'
+                    : insight.confidence + '%'
+                }`
+            ),
+            element('strong', 'Recommended action'),
+            element('p', insight.recommendation)
+        );
+
+        container.append(card);
+    }
+}
+

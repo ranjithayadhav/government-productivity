@@ -127,7 +127,34 @@
 
            
 
+        <section class="main-grid">
 
+    <div class="panel">
+        <h2>ML Delay Predictions</h2>
+        <p class="panel-description">
+            Estimated task delay risks using the trained ML model.
+            Predictions require human review.
+        </p>
+        <div id="mlPredictions">Loading predictions...</div>
+    </div>
+
+    <div class="panel">
+        <h2>KPI Performance Analysis</h2>
+        <div id="kpiAnalysis">Loading KPIs...</div>
+    </div>
+
+</section>
+
+<section class="panel integration-panel">
+    <h2>Smart Recommendations</h2>
+    <p class="panel-description">
+        Identify operational bottlenecks and suggested actions.
+    </p>
+    <div id="smartRecommendations">
+        Loading recommendations...
+    </div>
+</section>
+<div id="managementControls"></div>
         <!-- Tasks Table -->
         <section class="panel">
 
@@ -158,6 +185,7 @@
     </div>
 
     <script src="script.js"></script>
+    <script src="management.js"></script>
 
 </body>
 
