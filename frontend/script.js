@@ -1,219 +1,106 @@
+const $ = id => document.getElementById(id);
+let token = null;
+let session = 0;
+function showLogin(message = '') {
+    session++;
+    token = null;
+    $('dashboard').hidden = true;
+    $('loginPanel').hidden = false;
+    $('password').value = '';
+    $('loginError').textContent = message;
+    $('taskTable').replaceChildren();
+    $('aiInsights').replaceChildren();
+    $('nlpResult').textContent = 'Enter a remark and click Analyze Remark.';
+    $('remarkInput').value = '';
+    for (const id of ['totalTasks','completedTasks','pendingTasks','productivity','progressText','targetInfo']) $(id).textContent = '—';
+    $('progressFill').style.width = '0%';
+}
+async function api(path, options = {}) {
+    const activeSession = session;
+    const headers = new Headers(options.headers || {});
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const response = await fetch(path, {...options, headers});
+    const data = await response.json().catch(() => null);
+    if (activeSession !== session) throw new Error('Session changed');
+    if (response.status === 401 && path !== '/auth/login') showLogin('Session expired. Please sign in again.');
+    if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Request failed (${response.status})`);
+    return data;
+}
+$('loginForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    $('loginError').textContent = '';
+    try {
+        const data = await api('/auth/login', {method:'POST', body:new URLSearchParams({username:$('email').value.trim(),password:$('password').value})});
+        if (!data?.access_token) throw new Error('No access token received');
+        token = data.access_token;
+        const user = await api('/auth/me');
+        $('userInfo').textContent = `${user.name} — ${user.role}`;
+        $('password').value = '';
+        $('loginPanel').hidden = true;
+        $('dashboard').hidden = false;
+        await refresh();
+    } catch(error) { showLogin(error.message); }
+    finally { button.disabled = false; }
+});
+$('logoutButton').addEventListener('click', () => showLogin());
+$('refreshButton').addEventListener('click', refresh);
+async function refresh() {
+    const current = session;
+    $('dashboardError').textContent = '';
+    const results = await Promise.allSettled([loadDashboard(),loadTasks(),loadAIInsights()]);
+    if (current !== session) return;
+    $('dashboardError').textContent = results.filter(r => r.status === 'rejected').map(r => r.reason.message).join(' | ');
+}
 async function loadDashboard() {
-
-    try {
-
-        const response = await fetch("/dashboard");
-
-        const data = await response.json();
-
-
-        // Update dashboard cards
-
-        document.getElementById("totalTasks").textContent =
-            data.total_tasks;
-
-        document.getElementById("completedTasks").textContent =
-            data.completed_tasks;
-
-        document.getElementById("pendingTasks").textContent =
-            data.pending_tasks;
-
-        document.getElementById("productivity").textContent =
-            data.completion_percentage + "%";
-
-
-        // Update progress bar
-
-        document.getElementById("progressText").textContent =
-            data.completion_percentage + "%";
-
-        document.getElementById("progressFill").style.width =
-            data.completion_percentage + "%";
-
-
-        document.getElementById("targetInfo").textContent =
-            "Completed " +
-            data.total_completed +
-            " out of " +
-            data.total_target +
-            " work units";
-
-
-    } catch (error) {
-
-        console.error("Dashboard loading error:", error);
-
-    }
+    const d = await api('/dashboard');
+    for (const [id,key] of Object.entries({totalTasks:'total_tasks',completedTasks:'completed_tasks',pendingTasks:'pending_tasks'})) $(id).textContent = d[key] ?? '—';
+    const percent = Number(d.completion_percentage ?? 0);
+    $('productivity').textContent = $('progressText').textContent = `${percent}%`;
+    $('progressFill').style.width = `${Math.max(0,Math.min(100,percent))}%`;
+    $('targetInfo').textContent = `Completed ${d.total_completed ?? 0} out of ${d.total_target ?? 0} work units`;
 }
-
-
+function element(tag, text, className) {
+    const el = document.createElement(tag);
+    el.textContent = text ?? '—';
+    if (className) el.className = className;
+    return el;
+}
 async function loadTasks() {
-
-    try {
-
-        const response = await fetch("/tasks");
-
-        const tasks = await response.json();
-
-        const table = document.getElementById("taskTable");
-
-        table.innerHTML = "";
-
-
-        tasks.forEach(task => {
-
-            const row = document.createElement("tr");
-
-            let statusClass =
-                task.status === "Completed"
-                    ? "completed"
-                    : "progress";
-
-
-            row.innerHTML = `
-                <td>${task.title}</td>
-
-                <td>${task.assigned_to}</td>
-
-                <td>${task.target_value}</td>
-
-                <td>${task.completed_value}</td>
-
-                <td>
-                    <span class="status ${statusClass}">
-                        ${task.status}
-                    </span>
-                </td>
-            `;
-
-            table.appendChild(row);
-
-        });
-
-
-    } catch (error) {
-
-        console.error("Task loading error:", error);
-
+    const tasks = await api('/tasks');
+    if (!Array.isArray(tasks)) throw new Error('Unexpected tasks response');
+    const table = $('taskTable'); table.replaceChildren();
+    if (!tasks.length) { const row = table.insertRow(); const cell = row.insertCell(); cell.colSpan = 5; cell.textContent = 'No assigned tasks.'; }
+    for (const task of tasks) {
+        const row = table.insertRow();
+        for (const value of [task.title,task.assigned_to,task.target_value,task.completed_value]) row.insertCell().textContent = value ?? '—';
+        row.insertCell().append(element('span',task.status,`status ${task.status === 'Completed' ? 'completed' : 'progress'}`));
     }
 }
-
-
-// Load data when page opens
-
-loadDashboard();
-
-loadTasks();
-loadAIInsights();
 async function analyzeRemark() {
-
-    const remark = document.getElementById("remarkInput").value;
-
-    if (remark.trim() === "") {
-        alert("Please enter a remark.");
-        return;
-    }
-
+    const remark = $('remarkInput').value.trim();
+    if (!remark) { $('nlpResult').textContent = 'Please enter a remark.'; return; }
+    const current = session;
     try {
-
-        const response = await fetch("/analyze-remark", {
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify({
-                remark: remark
-            })
-        });
-
-        const data = await response.json();
-
-        const analysis = data.analysis;
-
-        document.getElementById("nlpResult").innerHTML = `
-            <div class="analysis-item">
-                <strong>Status:</strong>
-                <span>${analysis.status}</span>
-            </div>
-
-            <div class="analysis-item">
-                <strong>Reason:</strong>
-                <span>${analysis.reason}</span>
-            </div>
-
-            <div class="analysis-item">
-                <strong>Category:</strong>
-                <span>${analysis.category}</span>
-            </div>
-        `;
-
-    } catch (error) {
-
-        console.error("NLP Error:", error);
-
-        document.getElementById("nlpResult").innerHTML =
-            "<p>Unable to analyze the remark.</p>";
-    }
+        const data = await api('/analyze-remark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({remark})});
+        const result = $('nlpResult'); result.replaceChildren();
+        if (!data?.analysis || typeof data.analysis !== 'object') { result.textContent = String(data?.analysis ?? 'No analysis returned'); return; }
+        for (const [key,value] of Object.entries(data.analysis)) {
+            const item = element('div','','analysis-item');
+            item.append(element('strong',key.replaceAll('_',' ')),element('span',typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—'))); result.append(item);
+        }
+    } catch(error) { if (current === session) $('nlpResult').textContent = error.message; }
 }
 async function loadAIInsights() {
-
-    try {
-
-        const response = await fetch("/ai-insights");
-
-        const data = await response.json();
-
-        const container = document.getElementById("aiInsights");
-
-        container.innerHTML = "";
-
-        data.insights.forEach(insight => {
-
-            let icon = "🔎";
-
-            if (insight.type === "warning") {
-                icon = "⚠️";
-            }
-
-            if (insight.type === "success") {
-                icon = "✅";
-            }
-
-            container.innerHTML += `
-                <div class="insight">
-
-                    <span class="insight-icon">
-                        ${icon}
-                    </span>
-
-                    <div>
-
-                        <strong>
-                            ${insight.task}
-                        </strong>
-
-                        <p>
-                            ${insight.message}
-                        </p>
-
-                        <small>
-                            Assigned to: ${insight.assigned_to}
-                        </small>
-
-                    </div>
-
-                </div>
-            `;
-
-        });
-
-    } catch (error) {
-
-        console.error("AI Insight Error:", error);
-
-        document.getElementById("aiInsights").innerHTML =
-            "<p>Unable to load AI insights.</p>";
+    const data = await api('/ai-insights');
+    if (!Array.isArray(data?.insights)) throw new Error('Unexpected insights response');
+    const container = $('aiInsights'); container.replaceChildren();
+    if (!data.insights.length) container.textContent = 'No insights available.';
+    for (const insight of data.insights) {
+        const card = element('div','','insight');
+        const details = element('div','');
+        details.append(element('strong',insight.task),element('p',insight.message),element('small',`Assigned to: ${insight.assigned_to ?? '—'}`));
+        card.append(element('span',insight.type === 'warning' ? '⚠️' : insight.type === 'success' ? '✅' : '🔎','insight-icon'),details); container.append(card);
     }
 }

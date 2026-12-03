@@ -309,3 +309,14 @@ button {
 .insight small {
     color: #777;
 }
+[hidden] { display: none !important; }
+.login-panel { max-width: 440px; margin: 10vh auto; width: 92%; }
+.login-panel h1 { color: #173b73; margin-bottom: 10px; }
+.login-panel form { display: grid; gap: 10px; margin-top: 24px; }
+.login-panel input { padding: 12px; border: 1px solid #aab5c5; border-radius: 8px; font: inherit; }
+button { background: #173b73; color: white; }
+button:disabled { opacity: .6; cursor: wait; }
+#loginError, #dashboardError { color: #a32121; margin: 12px 0; }
+#refreshButton { margin-bottom: 18px; }
+.user-info button { margin: 0 0 0 8px; background: white; color: #173b73; }
+section.panel { overflow-x: auto; }

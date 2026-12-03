@@ -11,8 +11,16 @@
 </head>
 
 <body>
+    <section id="loginPanel" class="login-panel panel">
+      <h1>GovPulse</h1><p>Government Productivity — Academic Prototype</p>
+      <form id="loginForm">
+        <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+      </form><p id="loginError" role="alert"></p>
+    </section>
 
-    <div class="container">
+    <div class="container" id="dashboard" hidden>
 
         <!-- Header -->
         <header>
@@ -22,11 +30,12 @@
             </div>
 
             <div class="user-info">
-                👤 Department Officer
+                <span id="userInfo"></span> <button id="logoutButton" type="button">Logout</button>
             </div>
         </header>
 
 
+        <p id="dashboardError" role="alert"></p><button id="refreshButton" type="button">Refresh data</button>
         <!-- Dashboard Cards -->
         <section class="cards">
 
