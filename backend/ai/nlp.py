@@ -1,37 +1,104 @@
+
+import joblib
+
+from pathlib import Path
+from functools import lru_cache
+
+BASE_DIR = Path(__file__).resolve().parent
+
+
+@lru_cache(maxsize=1)
+def load_nlp_model():
+    return joblib.load(
+        BASE_DIR / "models/nlp_model.pkl"
+    )
+
+
 def analyze_remark(text):
 
-    text = text.lower()
+    if not isinstance(text, str) or not text.strip():
+        return {
+            "status": "Unknown",
+            "reason": "No remark provided",
+            "category": "Unknown",
+            "confidence": None
+        }
 
-    result = {
-        "status": "Normal",
-        "reason": "None",
-        "category": "Normal"
+    model = load_nlp_model()
+
+    category = str(model.predict([text])[0])
+
+    probabilities = model.predict_proba([text])[0]
+
+    confidence = round(float(max(probabilities)) * 100, 2)
+
+    reasons = {
+        "Documentation Issue": "Missing or incomplete documents",
+        "Approval Issue": "Pending approval",
+        "Technical Issue": "Technical problem",
+        "Workload Issue": "High workload",
+        "Coordination Issue": "Department coordination problem",
+        "Normal": "No issue identified"
     }
 
-    # Detect delay
-    if "delay" in text or "delayed" in text:
-        result["status"] = "Delayed"
+    if confidence < 35:
+        category = "Unknown"
 
-    # Detect missing documents
-    if "missing documents" in text or "documents were not" in text:
-        result["reason"] = "Missing Documents"
-        result["category"] = "Documentation Issue"
+    if category == "Normal":
+        status = "Normal"
 
-    # Detect approval problems
-    elif "approval" in text or "approved" in text:
-        result["reason"] = "Approval Delay"
-        result["category"] = "Approval Issue"
+    elif category == "Unknown":
+        status = "Needs Review"
 
-    # Detect technical problems
-    elif "technical" in text or "system" in text:
-        result["reason"] = "Technical Problem"
-        result["category"] = "Technical Issue"
+    else:
+        status = "Potential Bottleneck"
 
-    return result
+    return {
+        "status": status,
+        "reason": reasons.get(
+            category,
+            "Manual review required"
+        ),
+        "category": category,
+        "confidence": confidence
+    }
+
+
 if __name__ == "__main__":
 
-    remark = "Applications are delayed because required documents were not submitted."
+    remarks = [
+        "The officer has not approved the application",
+        "Required documents are missing",
+        "The server is not responding",
+        "There are too many pending tasks",
+        "Waiting for another department",
+        "Work completed successfully"
+    ]
 
-    result = analyze_remark(remark)
+    print("===== NLP REMARK ANALYSIS =====")
 
-    print(result)
+    for remark in remarks:
+
+        print("\nRemark:", remark)
+
+        result = analyze_remark(remark)
+
+        print("Status:", result["status"])
+        print("Reason:", result["reason"])
+        print("Category:", result["category"])
+        print("Confidence:", result["confidence"])
+
+    print("\n===== INTERACTIVE NLP TEST =====")
+    print("Type exit to stop testing.")
+
+    while True:
+
+        remark = input("\nEnter employee remark: ")
+
+        if remark.lower().strip() == "exit":
+            break
+
+        result = analyze_remark(remark)
+
+        for key, value in result.items():
+            print(key, ":", value)
