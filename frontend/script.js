@@ -52,7 +52,8 @@ $('aiInsights').closest('.panel').hidden = isAdmin;
 $('mlPredictions').closest('.panel').hidden = isAdmin || isHead;
 $('kpiAnalysis').closest('.panel').hidden = isAdmin;
 
-$('smartRecommendations').closest('.panel').hidden = isAdmin || isHead;
+$('smartRecommendations').closest('.panel').hidden =
+    user.role !== 'Employee';
 
 $('taskTable').closest('.panel').hidden = isAdmin;
         $('userInfo').textContent = `${user.name} — ${user.role}`;
@@ -67,23 +68,25 @@ $('taskTable').closest('.panel').hidden = isAdmin;
 $('logoutButton').addEventListener('click', () => showLogin());
 $('refreshButton').addEventListener('click', refresh);
 async function refresh() {
-
     if (!currentUser) return;
 
     const role = currentUser.role;
-
     const requests = [loadDashboard()];
 
     if (role === 'Department Head') {
-
         requests.push(
             loadTasks(),
             loadTeamAIInsights(),
             loadKPI()
         );
-
-    } else if (role !== 'Central Administrator') {
-
+    } else if (role === 'Team Lead') {
+        requests.push(
+            loadTasks(),
+            loadAIInsights(),
+            loadPredictions(),
+            loadKPI()
+        );
+    } else if (role === 'Employee') {
         requests.push(
             loadTasks(),
             loadAIInsights(),
@@ -324,32 +327,9 @@ async function loadTeamAIInsights() {
 
     const activeSession = session;
 
-    const [kpi, predictionData, recommendationData] =
-        await Promise.all([
-            api('/ai/kpi'),
-            api('/ai/predictions'),
-            api('/ai/recommendations')
-        ]);
+    const data = await api('/ai/team-summary');
 
     if (activeSession !== session) return;
-
-    const predictions = predictionData.predictions || [];
-
-    const highRisk = predictions.filter(p =>
-        p.risk_level === 'High'
-    ).length;
-
-    const mediumRisk = predictions.filter(p =>
-        p.risk_level === 'Medium'
-    ).length;
-
-    const lowRisk = predictions.filter(p =>
-        p.risk_level === 'Low'
-    ).length;
-
-    const needsReview = predictions.filter(p =>
-        p.risk_level === 'Needs review'
-    ).length;
 
     const container = $('aiInsights');
 
@@ -360,27 +340,27 @@ async function loadTeamAIInsights() {
     card.append(
         element('h3', 'Overall Team AI Analysis'),
 
-        element('p', `Total Tasks: ${kpi.total_tasks ?? 0}`),
+        element('p', `Total Tasks: ${data.total_tasks}`),
 
-        element('p', `Completed Tasks: ${kpi.completed_tasks ?? 0}`),
+        element('p', `Completed Tasks: ${data.completed_tasks}`),
 
-        element('p', `Pending Tasks: ${kpi.pending_tasks ?? 0}`),
+        element('p', `Pending Tasks: ${data.pending_tasks}`),
 
-        element('p', `Overall Productivity: ${kpi.overall_progress ?? 0}%`),
+        element('p', `Overall Productivity: ${data.overall_progress}%`),
 
-        element('p', `High Risk Tasks: ${highRisk}`),
+        element('p', `High Risk Tasks: ${data.high_risk}`),
 
-        element('p', `Medium Risk Tasks: ${mediumRisk}`),
+        element('p', `Medium Risk Tasks: ${data.medium_risk}`),
 
-        element('p', `Low Risk Tasks: ${lowRisk}`),
+        element('p', `Low Risk Tasks: ${data.low_risk}`),
 
-        element('p', `Tasks Requiring More Data: ${needsReview}`),
+        element('p', `Tasks Requiring More Data: ${data.needs_review}`),
 
         element('p', `Major Bottleneck: ${
-            recommendationData.major_bottleneck || 'Not available'
+            data.major_bottleneck || 'Not available'
         }`),
 
-        element('p', highRisk > 0
+        element('p', data.high_risk > 0
             ? 'Recommendation: Prioritize high-risk tasks and resolve team bottlenecks.'
             : 'Recommendation: Continue monitoring task progress and deadlines.'
         )
