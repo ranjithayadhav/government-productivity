@@ -1,10 +1,10 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from database import get_connection
 from auth import get_current_user
-from permissions import get_task_scope
+from permissions import get_task_scope, ADMIN, HEAD, EMPLOYEE
 
 from ai.predict import predict_delay
 from ai.kpi import calculate_kpi
@@ -32,9 +32,7 @@ def fetch_data(query, params=()):
 
 # 1. ML DELAY PREDICTION
 
-@router.get("/predictions")
-def get_predictions(user=Depends(get_current_user)):
-
+def calculate_predictions(user):
     condition, params = get_task_scope(user)
 
     query = f"""
@@ -148,7 +146,11 @@ def get_predictions(user=Depends(get_current_user)):
 
 @router.get("/kpi")
 def get_kpi(user=Depends(get_current_user)):
-
+    if user["role"] == ADMIN:
+        raise HTTPException(
+            status_code=403,
+            detail="Use the department productivity report"
+        ) 
     condition, params = get_task_scope(user)
 
     query = f"""
@@ -167,10 +169,7 @@ def get_kpi(user=Depends(get_current_user)):
 
 # 3. SMART RECOMMENDATIONS
 
-@router.get("/recommendations")
-def get_recommendations(
-    user=Depends(get_current_user)
-):
+def calculate_recommendations(user):
 
     condition, params = get_task_scope(user)
 
@@ -192,3 +191,68 @@ def get_recommendations(
     ]
 
     return analyze_bottlenecks(remarks)
+# 4. OVERALL TEAM AI ANALYSIS
+
+@router.get("/team-summary")
+def get_team_summary(user=Depends(get_current_user)):
+
+    if user["role"] != HEAD:
+        raise HTTPException(
+            status_code=403,
+            detail="Only Department Heads can access this report"
+        )
+
+    kpi = get_kpi(user)
+    prediction_data = calculate_predictions(user)
+    recommendation_data = calculate_recommendations(user)
+
+    predictions = prediction_data.get("predictions", [])
+
+    return {
+        "total_tasks": kpi.get("total_tasks", 0),
+        "completed_tasks": kpi.get("completed_tasks", 0),
+        "pending_tasks": kpi.get("pending_tasks", 0),
+        "overall_progress": kpi.get("overall_progress", 0),
+
+        "high_risk": sum(
+            p["risk_level"] == "High" for p in predictions
+        ),
+
+        "medium_risk": sum(
+            p["risk_level"] == "Medium" for p in predictions
+        ),
+
+        "low_risk": sum(
+            p["risk_level"] == "Low" for p in predictions
+        ),
+
+        "needs_review": sum(
+            p["risk_level"] == "Needs review" for p in predictions
+        ),
+
+        "major_bottleneck": recommendation_data.get(
+            "major_bottleneck", "Not available"
+        )
+    }
+@router.get("/predictions")
+def get_predictions(user=Depends(get_current_user)):
+
+    if user["role"] in (ADMIN, HEAD):
+        raise HTTPException(
+            status_code=403,
+            detail="Individual predictions are not available for this role"
+        )
+
+    return calculate_predictions(user)
+
+
+@router.get("/recommendations")
+def get_recommendations(user=Depends(get_current_user)):
+
+    if user["role"] != EMPLOYEE:
+        raise HTTPException(
+            status_code=403,
+            detail="Individual recommendations are restricted to employees"
+        )
+
+    return calculate_recommendations(user)

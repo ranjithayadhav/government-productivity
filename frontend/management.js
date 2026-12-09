@@ -181,6 +181,10 @@ async function loadManagement(user) {
     container.replaceChildren();
 
     try {
+        if (user.role === 'Central Administrator') {
+    await loadDepartmentProductivity();
+    return;
+}
         const [tasks, goals] = await Promise.all([
             api('/tasks'),
             api('/goals')
@@ -263,24 +267,25 @@ async function loadManagement(user) {
         // TEAM LEAD
         // ==================================
 
-        if (user.role === 'Team Lead') {
+       if (user.role === 'Department Head') {
 
-            const employees = await api('/employees');
+    const teams = await api('/teams');
 
-            if (activeSession !== session) return;
+    if (activeSession !== session) return;
 
-            const employeeOptions = employees.map(employee => [
-                employee.id,
-                employee.name
-            ]);
-
+    const employeeOptions = teams
+        .filter(team => team.team_lead_id != null)
+        .map(team => [
+            team.team_lead_id,
+            `${team.team_lead_name} - ${team.name}`
+        ]);
             const goalOptions = goals
                 .filter(goal => goal.status === 'Active')
                 .map(goal => [goal.id, goal.title]);
 
             container.append(
                 managementForm(
-                    'Assign New Task',
+                    'Create Task for Team Lead',
                     [
                         managementField('title', 'Task title'),
                         managementField('description', 'Description', 'textarea'),
@@ -289,7 +294,7 @@ async function loadManagement(user) {
                             min: 1
                         }),
 
-                        managementField('assigned_to', 'Assign employee', 'select', {
+                        managementField('assigned_to', 'Assign Team Lead', 'select', {
                             items: employeeOptions
                         }),
 
@@ -320,7 +325,85 @@ async function loadManagement(user) {
                     })
                 )
             );
+        }
 
+        if (user.role === 'Team Lead') {
+
+            const employees = await api('/employees');
+
+            if (activeSession !== session) return;
+
+            const employeeOptions = employees.map(employee => [
+                employee.id,
+                employee.name
+            ]);
+
+            const receivedTasks = tasks.filter(task =>
+                Number(task.assigned_to_id) === Number(user.id) &&
+                task.status === 'Pending' &&
+                Number(task.completed_value) === 0
+            );
+
+            const receivedTaskOptions = receivedTasks.map(task => [
+                task.id,
+                task.title
+            ]);
+
+            if (receivedTasks.length && employees.length) {
+
+                container.append(
+                    managementForm(
+                        'Allocate Received Task',
+                        [
+                            managementField(
+                                'task_id',
+                                'Select received task',
+                                'select',
+                                {
+                                    items: receivedTaskOptions
+                                }
+                            ),
+
+                            managementField(
+                                'assigned_to',
+                                'Select employee',
+                                'select',
+                                {
+                                    items: employeeOptions
+                                }
+                            )
+                        ],
+
+                        'Allocate Task',
+
+                        values => managementRequest(
+                            `/tasks/${values.task_id}/allocate`,
+                            'PATCH',
+                            {
+                                assigned_to: Number(values.assigned_to)
+                            }
+                        )
+                    )
+                );
+
+            } else {
+
+                const panel = element(
+                    'section', '', 'panel management-panel'
+                );
+
+                panel.append(
+                    element('h2', 'Allocate Received Task'),
+                    element(
+                        'p',
+                        receivedTasks.length
+                            ? 'No employees available in your team.'
+                            : 'No pending tasks received from Department Head.'
+                    )
+                );
+
+                container.append(panel);
+            }
             const mlPanel = managementForm(
     'Update Task ML Inputs',
     [
@@ -329,7 +412,11 @@ async function loadManagement(user) {
             'Select task',
             'select',
             {
-                items: taskOptions
+                items: tasks
+    .filter(task =>
+        Number(task.assigned_to_id) !== Number(user.id)
+    )
+    .map(task => [task.id, task.title])
             }
         ),
 
@@ -510,4 +597,63 @@ container.append(mlPanel);
             );
         }
     }
+}
+async function loadDepartmentProductivity() {
+
+    const activeSession = session;
+    const container = $('managementControls');
+
+    const departments = await api('/departments/productivity');
+
+    if (activeSession !== session) return;
+
+    const panel = element(
+        'section', '', 'panel management-panel'
+    );
+
+    panel.append(
+        element('h2', 'Department Performance Overview')
+    );
+
+    if (!departments.length) {
+        panel.append(element('p', 'No departments available.'));
+    }
+
+    for (const department of departments) {
+
+        const card = element('div', '', 'prediction-card');
+
+        const productivity = Number(department.productivity || 0);
+
+        card.append(
+            element('h3', department.name),
+
+            element('p', `Total Tasks: ${department.total_tasks}`),
+
+            element('p', `Completed Tasks: ${department.completed_tasks}`),
+
+            element('p', `Pending Tasks: ${department.pending_tasks}`),
+
+            element('p', `Work Completed: ${department.total_completed} / ${department.total_target}`),
+
+            element('strong', `Productivity: ${productivity}%`)
+        );
+
+        const bar = element('div', '', 'progress-bar');
+
+        const fill = document.createElement('div');
+
+        fill.style.width =
+            `${Math.max(0, Math.min(100, productivity))}%`;
+
+        fill.style.height = '100%';
+        fill.style.background = '#2563eb';
+        fill.style.borderRadius = '10px';
+
+        bar.append(fill);
+        card.append(bar);
+        panel.append(card);
+    }
+
+    container.append(panel);
 }

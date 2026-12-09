@@ -42,7 +42,20 @@ $('loginForm').addEventListener('submit', async event => {
         if (!data?.access_token) throw new Error('No access token received');
         token = data.access_token;
         const user = await api('/auth/me');
-        currentUser = user;
+currentUser = user;
+
+$('nlpPanel').hidden = user.role !== 'Employee';
+const isAdmin = user.role === 'Central Administrator';
+const isHead = user.role === 'Department Head';
+$('aiInsights').closest('.panel').hidden = isAdmin;
+
+$('mlPredictions').closest('.panel').hidden = isAdmin || isHead;
+$('kpiAnalysis').closest('.panel').hidden = isAdmin;
+
+$('smartRecommendations').closest('.panel').hidden =
+    user.role !== 'Employee';
+
+$('taskTable').closest('.panel').hidden = isAdmin;
         $('userInfo').textContent = `${user.name} — ${user.role}`;
         $('password').value = '';
         $('loginPanel').hidden = true;
@@ -55,32 +68,37 @@ $('loginForm').addEventListener('submit', async event => {
 $('logoutButton').addEventListener('click', () => showLogin());
 $('refreshButton').addEventListener('click', refresh);
 async function refresh() {
+    if (!currentUser) return;
 
-    const current = session;
+    const role = currentUser.role;
+    const requests = [loadDashboard()];
 
-    $('dashboardError').textContent = '';
-
-    const requests = [
-        loadDashboard(),
-        loadTasks(),
-        loadAIInsights(),
-        loadPredictions(),
-        loadKPI(),
-        loadRecommendations()
-    ];
-
-    if (currentUser) {
-        requests.push(loadManagement(currentUser));
+    if (role === 'Department Head') {
+        requests.push(
+            loadTasks(),
+            loadTeamAIInsights(),
+            loadKPI()
+        );
+    } else if (role === 'Team Lead') {
+        requests.push(
+            loadTasks(),
+            loadAIInsights(),
+            loadPredictions(),
+            loadKPI()
+        );
+    } else if (role === 'Employee') {
+        requests.push(
+            loadTasks(),
+            loadAIInsights(),
+            loadPredictions(),
+            loadKPI(),
+            loadRecommendations()
+        );
     }
 
-    const results = await Promise.allSettled(requests);
+    requests.push(loadManagement(currentUser));
 
-    if (current !== session) return;
-
-    $('dashboardError').textContent = results
-        .filter(r => r.status === 'rejected')
-        .map(r => r.reason.message)
-        .join(' | ');
+    await Promise.allSettled(requests);
 }
 async function loadDashboard() {
     const d = await api('/dashboard');
@@ -305,4 +323,48 @@ async function loadRecommendations() {
         container.append(card);
     }
 }
+async function loadTeamAIInsights() {
 
+    const activeSession = session;
+
+    const data = await api('/ai/team-summary');
+
+    if (activeSession !== session) return;
+
+    const container = $('aiInsights');
+
+    container.replaceChildren();
+
+    const card = element('div', '', 'prediction-card');
+
+    card.append(
+        element('h3', 'Overall Team AI Analysis'),
+
+        element('p', `Total Tasks: ${data.total_tasks}`),
+
+        element('p', `Completed Tasks: ${data.completed_tasks}`),
+
+        element('p', `Pending Tasks: ${data.pending_tasks}`),
+
+        element('p', `Overall Productivity: ${data.overall_progress}%`),
+
+        element('p', `High Risk Tasks: ${data.high_risk}`),
+
+        element('p', `Medium Risk Tasks: ${data.medium_risk}`),
+
+        element('p', `Low Risk Tasks: ${data.low_risk}`),
+
+        element('p', `Tasks Requiring More Data: ${data.needs_review}`),
+
+        element('p', `Major Bottleneck: ${
+            data.major_bottleneck || 'Not available'
+        }`),
+
+        element('p', data.high_risk > 0
+            ? 'Recommendation: Prioritize high-risk tasks and resolve team bottlenecks.'
+            : 'Recommendation: Continue monitoring task progress and deadlines.'
+        )
+    );
+
+    container.append(card);
+}

@@ -134,3 +134,63 @@ def get_employees(user=Depends(get_current_user)):
         )
 
     raise HTTPException(403, "Access denied")
+# 4. Department-wise productivity for Central Administrator
+
+@router.get("/departments/productivity")
+def department_productivity(user=Depends(get_current_user)):
+
+    if user["role"] != ADMIN:
+        raise HTTPException(
+            status_code=403,
+            detail="Only Central Administrator can access this report"
+        )
+
+    query = """
+        SELECT
+            departments.id,
+            departments.name,
+
+            COUNT(tasks.id) AS total_tasks,
+
+            SUM(
+                CASE WHEN tasks.status = 'Completed'
+                THEN 1 ELSE 0 END
+            ) AS completed_tasks,
+
+            SUM(
+                CASE WHEN tasks.id IS NOT NULL
+                AND tasks.status <> 'Completed'
+                THEN 1 ELSE 0 END
+            ) AS pending_tasks,
+
+            COALESCE(SUM(tasks.target_value), 0)
+                AS total_target,
+
+            COALESCE(SUM(tasks.completed_value), 0)
+                AS total_completed
+
+        FROM departments
+
+        LEFT JOIN users
+            ON users.department_id = departments.id
+
+        LEFT JOIN tasks
+            ON tasks.assigned_to = users.id
+
+        GROUP BY departments.id, departments.name
+        ORDER BY departments.id
+    """
+
+    departments = fetch_rows(query)
+
+    for department in departments:
+
+        target = int(department["total_target"])
+        completed = int(department["total_completed"])
+
+        department["productivity"] = (
+            round(completed / target * 100, 2)
+            if target > 0 else 0
+        )
+
+    return departments

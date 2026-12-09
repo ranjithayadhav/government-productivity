@@ -6,13 +6,13 @@ from pathlib import Path
 from database import get_connection
 from ai.nlp import analyze_remark
 from auth import router as auth_router, get_current_user
-from permissions import get_task_scope
+from permissions import get_task_scope, ADMIN, HEAD, LEAD, EMPLOYEE
 from organization import router as organization_router
 from goals import router as goals_router
 from activity import router as activity_router
 from task_management import router as task_management_router
 from ai_integration import router as ai_router
-
+from fastapi import HTTPException
 app = FastAPI(
     title="Government Productivity Intelligence System"
 )
@@ -148,6 +148,12 @@ def dashboard(user=Depends(get_current_user)):
 @app.post("/analyze-remark")
 def analyze(data: dict, user=Depends(get_current_user)):
 
+    if user["role"] != EMPLOYEE:
+        raise HTTPException(
+            status_code=403,
+            detail="Only employees can analyze remarks"
+        )
+
     remark = data.get("remark", "")
 
     if not isinstance(remark, str):
@@ -180,6 +186,12 @@ def analyze(data: dict, user=Depends(get_current_user)):
 
 @app.get("/ai-insights")
 def ai_insights(user=Depends(get_current_user)):
+
+    if user["role"] not in (LEAD, EMPLOYEE):
+        raise HTTPException(
+            status_code=403,
+            detail="Individual AI insights are not available for this role"
+        )
 
     condition, params = get_task_scope(user)
 
