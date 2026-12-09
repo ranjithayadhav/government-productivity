@@ -520,3 +520,6 @@ section.panel { overflow-x: auto; }
         grid-template-columns: 1fr;
     }
 }
+[hidden] {
+    display: none !important;
+}

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from database import get_connection
 from auth import require_roles
-from permissions import LEAD, EMPLOYEE
+from permissions import HEAD, LEAD, EMPLOYEE
 from activity import log_activity
 from ai.nlp import analyze_remark
 from goal_sync import sync_goal_progress
@@ -51,11 +51,11 @@ class RemarkCreate(BaseModel):
 @router.post("/tasks", status_code=201)
 def create_task(
     data: TaskCreate,
-    user=Depends(require_roles(LEAD))
+    user=Depends(require_roles(HEAD))
 ):
 
-    if user["team_id"] is None or user["department_id"] is None:
-        raise HTTPException(400, "Team is not configured")
+    if user["department_id"] is None:
+        raise HTTPException(400, "Department is not configured")
 
     if data.deadline < data.start_date:
         raise HTTPException(400, "Invalid task dates")
@@ -71,21 +71,22 @@ def create_task(
 
     try:
 
-        # 1. Verify employee belongs to the same team
+                # 1. Verify Team Lead belongs to the same department
 
         cursor.execute(
             """
-            SELECT id, name
+            SELECT users.id, users.name
             FROM users
-            WHERE id = %s
-            AND team_id = %s
-            AND department_id = %s
-            AND role = 'Employee'
-            AND is_active = 1
+            JOIN teams ON teams.id = users.team_id
+            WHERE users.id = %s
+            AND users.department_id = %s
+            AND teams.department_id = users.department_id
+            AND teams.team_lead_id = users.id
+            AND users.role = 'Team Lead'
+            AND users.is_active = 1
             """,
             (
                 data.assigned_to,
-                user["team_id"],
                 user["department_id"]
             )
         )
@@ -95,7 +96,7 @@ def create_task(
         if not employee:
             raise HTTPException(
                 403,
-                "Employee is not in your team"
+                "Team Lead is not in your department"
             )
 
         # 2. Verify goal belongs to the same department
@@ -582,6 +583,105 @@ def update_ml_inputs(
             "complexity": data.complexity,
             "documents_available": data.documents_available,
             "approval_pending": data.approval_pending
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
+        # ==========================================
+# 5. TEAM LEAD ALLOCATES EXISTING TASK
+# ==========================================
+
+class TaskAllocation(BaseModel):
+    assigned_to: int = Field(gt=0)
+
+
+@router.patch("/tasks/{task_id}/allocate")
+def allocate_task(
+    task_id: int,
+    data: TaskAllocation,
+    user=Depends(require_roles(LEAD))
+):
+
+    if user["team_id"] is None or user["department_id"] is None:
+        raise HTTPException(400, "Team is not configured")
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT id, title, status
+            FROM tasks
+            WHERE id = %s
+            AND assigned_to = %s
+            AND status = 'Pending'
+            AND completed_value = 0
+            FOR UPDATE
+            """,
+            (task_id, user["id"])
+        )
+
+        task = cursor.fetchone()
+
+        if not task:
+            raise HTTPException(
+                404,
+                "Pending task assigned to you was not found"
+            )
+
+        cursor.execute(
+            """
+            SELECT id, name
+            FROM users
+            WHERE id = %s
+            AND team_id = %s
+            AND department_id = %s
+            AND role = 'Employee'
+            AND is_active = 1
+            """,
+            (
+                data.assigned_to,
+                user["team_id"],
+                user["department_id"]
+            )
+        )
+
+        employee = cursor.fetchone()
+
+        if not employee:
+            raise HTTPException(
+                403,
+                "Employee does not belong to your team"
+            )
+
+        cursor.execute(
+            """
+            UPDATE tasks
+            SET assigned_to = %s
+            WHERE id = %s
+            """,
+            (data.assigned_to, task_id)
+        )
+
+        log_activity(
+            cursor,
+            user["id"],
+            "Task Allocated",
+            f"Task {task_id} allocated to {employee['name']}"
+        )
+
+        conn.commit()
+
+        return {
+            "message": "Task allocated successfully",
+            "task_id": task_id,
+            "assigned_to": employee["name"]
         }
 
     except Exception:
